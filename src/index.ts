@@ -1,35 +1,24 @@
-import { Hono } from 'hono'
-import { logger } from 'hono/logger'
-import { cors } from 'hono/cors';
+import { Hono } from "hono";
+import { FireflyIIIAgent } from "./agent";
+import { getMcpServerConfig, type WorkerEnv } from "./config";
+import { accessAuthorized, validateRoute } from "./security";
 
-import { FireflyIIIAgent } from './agent';
-import { getMcpServerConfig } from './config';
-
-const app = new Hono<{ Bindings: Env }>()
-
-app.use(logger())
-app.use('*', cors());
-// Streamable MCP Server
-app.use("/mcp", (c) => {
-  const config = getMcpServerConfig(c);
-  const agentContext = {
-    ...c.executionCtx,
-    props: config,
-  }
-  const mcp = FireflyIIIAgent.serve('/mcp').fetch(c.req.raw, c.env, agentContext);
-  return mcp;
+const app = new Hono<{ Bindings: WorkerEnv }>();
+const reject = (status: number) => new Response(null, {
+  status, headers: { "Cache-Control": "no-store" },
 });
-
-// SSE MCP Server
-app.use("/sse*", (c) => {
-  const config = getMcpServerConfig(c);
-  const agentContext = {
-    ...c.executionCtx,
-    props: config,
-  }
-  const mcp = FireflyIIIAgent.serveSSE('/sse').fetch(c.req.raw, c.env, agentContext);
-  return mcp;
+app.all("/mcp", async (c) => {
+  const routeError = validateRoute(c.req.raw, c.env);
+  if (routeError) return reject(routeError);
+  if (!(await accessAuthorized(c.req.raw, c.env))) return reject(401);
+  let config;
+  try { config = getMcpServerConfig(c.env); } catch { return reject(503); }
+  const agentContext = { ...c.executionCtx, props: config };
+  const response = await FireflyIIIAgent.serve("/mcp").fetch(c.req.raw, c.env, agentContext);
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", "no-store");
+  return new Response(response.body, { status: response.status, headers });
 });
-
-export default app
-export { FireflyIIIAgent } from './agent';
+app.notFound(() => reject(404));
+export default app;
+export { FireflyIIIAgent } from "./agent";

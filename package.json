@@ -6,17 +6,21 @@
   "private": true,
   "scripts": {
     "dev": "wrangler dev",
-    "build": "wrangler build",
+    "build": "wrangler deploy --dry-run --outdir dist --minify",
     "clean": "rimraf dist",
     "deploy": "wrangler deploy --minify",
     "cf-typegen": "wrangler types",
     "lint": "eslint src/**/*.ts",
-    "test": "echo \"No tests specified\" && exit 0"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {
     "@firefly-iii-mcp/core": "1.4.0",
     "agents": "^0.0.94",
-    "hono": "^4.7.11"
+    "hono": "^4.7.11",
+    "jose": "6.3.1",
+    "@modelcontextprotocol/sdk": "1.12.0",
+    "@cfworker/json-schema": "4.2.0",
+    "@openapi-contrib/openapi-schema-to-json-schema": "5.1.1"
   },
   "devDependencies": {
     "rimraf": "^6.0.1",

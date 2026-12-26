@@ -1,40 +1,36 @@
-import { Context } from "hono";
-import { McpServerConfig } from "@firefly-iii-mcp/core";
-import { getPresetTags } from "@firefly-iii-mcp/core";
+import type { McpServerConfig } from "@firefly-iii-mcp/core";
 
-export const getMcpServerConfig = (c: Context<{
-  Bindings: Env;
-}>): McpServerConfig => {
-  /** Token */
-  const patInQuery = c.req.query('pat');
-  const patInHeader = c.req.header('Authorization')?.split(' ')[1];
-  const patInSecret = c.env.FIREFLY_III_PAT;
-  const pat = patInQuery || patInHeader || patInSecret;
-  /** Base URL */
-  const baseUrlInQuery = c.req.query('baseUrl');
-  const baseUrlInHeader = c.req.header('X-Firefly-III-Url');
-  const baseUrlInSecret = c.env.FIREFLY_III_BASE_URL;
-  const baseUrl = baseUrlInQuery || baseUrlInHeader || baseUrlInSecret;
-  
-  /** Tool Filtering */
-  let enableToolTags: string[] | undefined = undefined;
-  
-  // Check for FIREFLY_III_TOOLS environment variable (higher priority)
-  if (c.env.FIREFLY_III_TOOLS) {
-    enableToolTags = c.env.FIREFLY_III_TOOLS.split(',').map(tag => tag.trim()).filter(Boolean);
+export const FINANCE_TAGS = [
+  "about", "accounts", "transactions", "bills", "budgets",
+  "available_budgets", "piggy_banks", "categories", "summary",
+  "insight", "search", "recurrences", "tags"
+] as const;
+
+export type WorkerEnv = Env & {
+  MCP_HOST?: string;
+  CF_ACCESS_TEAM_DOMAIN?: string;
+  CF_ACCESS_AUD?: string;
+  FIREFLY_III_WRITE_ENABLED?: string;
+};
+
+export type FinanceConfig = McpServerConfig & { allowWrites: boolean };
+
+// Only trusted deployment bindings supply the origin or Firefly credentials.
+export function getMcpServerConfig(env: WorkerEnv): FinanceConfig {
+  const raw = env.FIREFLY_III_BASE_URL?.trim();
+  const pat = env.FIREFLY_III_PAT?.trim();
+  if (!raw || !pat) throw new Error("Firefly configuration missing");
+  const url = new URL(raw);
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
+    throw new Error("Firefly origin must be an HTTPS URL without credentials, query or fragment");
   }
-  // If FIREFLY_III_TOOLS is not set, check FIREFLY_III_PRESET
-  else if (c.env.FIREFLY_III_PRESET) {
-    try {
-      enableToolTags = getPresetTags(c.env.FIREFLY_III_PRESET);
-    } catch (error) {
-      console.warn(`Warning: Error processing preset "${c.env.FIREFLY_III_PRESET}". Using default preset.`);
-    }
-  }
-  
+  const allowed = new Set<string>(FINANCE_TAGS);
+  const selected = env.FIREFLY_III_TOOLS?.split(",").map(t => t.trim()).filter(Boolean) ?? [...FINANCE_TAGS];
+  if (!selected.length || selected.some(t => !allowed.has(t))) throw new Error("Invalid finance tool tags");
   return {
-    baseUrl,
+    baseUrl: url.toString().replace(/\/+$/, ""),
     pat,
-    enableToolTags
+    enableToolTags: selected,
+    allowWrites: env.FIREFLY_III_WRITE_ENABLED === "true",
   };
 }

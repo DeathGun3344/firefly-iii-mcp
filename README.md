@@ -1,99 +1,31 @@
-# Firefly III MCP Server - Cloudflare Worker
+# Private Firefly III MCP Worker
 
-This package provides an implementation of the Firefly III MCP (Model Context Protocol) server on Cloudflare Workers. With Cloudflare Workers, you can easily deploy the MCP server to the cloud and benefit from the performance advantages of a global edge network.
+Hardened Cloudflare Worker deployment of [etnperlong/firefly-iii-mcp](https://github.com/etnperlong/firefly-iii-mcp), retaining its generated Firefly API tools and Agents SDK transport.
 
-*[查看中文版](README_ZH.md)*
+## Deployment
+Use a dedicated Cloudflare Access self-hosted application on a dedicated custom hostname and a Service Auth policy allowing only a dedicated service token. Do not use a Bypass policy. The Worker independently verifies the signed Access JWT against the team JWKS, issuer and application audience before processing every MCP request.
 
-## Features
+1. Run `npm ci`, `npm test`, `npm run build`.
+2. Deploy using the project-local Wrangler (`npm run deploy`); the Worker is not reachable via workers.dev or preview URLs. Attach the custom hostname only after creating Access protection.
+3. Create the following **runtime** bindings through Worker Settings, not GitHub. Never commit a PAT or service token:
 
-- Global edge deployment based on Cloudflare Workers
-- Low latency and high availability service
-- No server maintenance required
-- Seamless integration with Firefly III API
-- Tool filtering support via presets or custom tags
+| Binding | Value |
+|---|---|
+| MCP_HOST | exact protected hostname, without scheme or path |
+| CF_ACCESS_TEAM_DOMAIN | HTTPS Access team origin |
+| CF_ACCESS_AUD | application AUD tag |
+| FIREFLY_III_BASE_URL | HTTPS base URL of your Firefly installation, without /api |
+| FIREFLY_III_PAT | Firefly personal access token, type Secret |
+| FIREFLY_III_WRITE_ENABLED | omit or false for read-only; true allows selected create/update operations |
+| FIREFLY_III_TOOLS | optional comma-separated subset of the allowed finance tags in src/config.ts |
 
-## Deployment Methods
+Access service credentials must be stored securely by the client. Send them as CF-Access-Client-Id and CF-Access-Client-Secret headers, not URL parameters. Use Streamable HTTP at the protected hostname with path /mcp. The legacy /sse endpoint is disabled.
 
-### One-Click Deployment
+## Security
+- Missing settings or invalid/missing Access JWT fail closed. Requests cannot supply Firefly URL, PAT, arbitrary headers or query overrides.
+- Firefly's HTTPS URL and PAT stay in Worker runtime configuration; outgoing API requests refuse redirects, and response contents are not logged.
+- Read-only by default; writes explicitly configurable, restricted to selected finance objects. No delete/admin/webhook/trigger tools. The client must separately authorize any actual write.
+- Non-GET MCP transport methods are not financial write permissions. The server checks the tool allowlist before making upstream calls.
+- Disable alternate hosts and previews, disable request/response logging of financial data, keep dependencies updated, and rotate tokens if exposed. A Firefly PAT can have broad permissions; this gateway reduces what is exposed but does not change the PAT's scope.
 
-The simplest method is to use the "Deploy to Cloudflare Workers" button for one-click deployment:
-
-[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/etnperlong/firefly-iii-mcp/tree/main/packages/cloudflare-worker)
-
-### Manual Deployment
-
-1. Clone this repository:
-   ```bash
-   git clone https://github.com/etnperlong/firefly-iii-mcp.git
-   cd firefly-iii-mcp
-   ```
-
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-3. Build the project:
-   ```bash
-   npm run build
-   ```
-
-4. Deploy to Cloudflare Workers:
-   ```bash
-   cd packages/cloudflare-worker
-   npm run deploy
-   ```
-
-## Configuration
-
-After deployment, you need to configure the following environment variables in your Cloudflare Workers settings:
-
-### Required Variables
-
-- `FIREFLY_III_BASE_URL`: Your Firefly III instance URL (e.g., `https://firefly.yourdomain.com`)
-- `FIREFLY_III_PAT`: Your Firefly III Personal Access Token
-
-### Optional Variables
-
-- `FIREFLY_III_PRESET`: Tool preset to use (default, full, basic, budget, reporting, admin, automation)
-- `FIREFLY_III_TOOLS`: Comma-separated list of tool tags to enable (overrides FIREFLY_III_PRESET if both are set)
-
-#### Available Presets
-
-- `default`: Basic tools for everyday use (accounts, bills, categories, tags, transactions, search, summary)
-- `full`: All available tools
-- `basic`: Core financial management tools
-- `budget`: Budget-focused tools
-- `reporting`: Reporting and analysis tools
-- `admin`: Administration tools
-- `automation`: Automation-related tools
-
-### Configuration Steps
-
-1. Go to your Cloudflare dashboard
-2. Navigate to Workers & Pages
-3. Select your deployed Worker
-4. Go to Settings > Variables
-5. Add the required and optional variables as secret variables
-
-## Usage
-
-Once deployed and configured, you can access the MCP server at the following URL:
-
-```
-https://your-worker-name.your-account.workers.dev/mcp
-```
-
-You can provide this URL to MCP-compatible AI tools to enable them to interact with your Firefly III instance.
-
-## Custom Domain
-
-If you want to use your own domain, you can configure a custom domain in the Cloudflare Workers settings. For specific steps, please refer to the [Cloudflare documentation](https://developers.cloudflare.com/workers/platform/routing/custom-domains/).
-
-## Technical Details
-
-This package is built using the [Hono](https://hono.dev/) framework and leverages the edge computing capabilities of Cloudflare Workers.
-
-## License
-
-This project is licensed under the [MIT License](../../LICENSE). 
+Verify that anonymous access is rejected before setting the real PAT; then test initialization and tools/list using authorized service credentials. Test with synthetic data before any real write.
