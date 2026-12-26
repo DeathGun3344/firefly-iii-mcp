@@ -51,10 +51,20 @@ test("upstream never follows redirects or forwards request-supplied authorizatio
   const config = getMcpServerConfig(env);
   const def = enabledTools(config).find(t=>t.name==="list_account");
   const reply = await invoke(def, {}, config, async (url, options) => {
-    assert.equal(url.origin, "https://firefly.example.com");
-    assert.equal(options.redirect, "error");
+    assert.equal(new URL(url).origin, "https://firefly.example.com");
+    assert.equal(options.redirect, "manual");
     assert.equal(options.headers.get("Authorization"), "Bearer fake-test-token");
     return Response.json({ data: [] });
   });
   assert.deepEqual(JSON.parse(reply.content[0].text), {data:[]});
+});
+
+test("redirect is refused without reissuing a request", async () => {
+  const { invoke } = await import("../src/upstream.ts");
+  const cfg = getMcpServerConfig(env);
+  const def = enabledTools(cfg).find(t=>t.name==="list_account");
+  let requests=0;
+  const reply = await invoke(def, {}, cfg, async () => {requests++; return new Response(null,{status:302,headers:{Location:"https://untrusted.example/"}});});
+  assert.equal(requests, 1);
+  assert.equal(reply.content[0].text,"Firefly HTTP 302");
 });

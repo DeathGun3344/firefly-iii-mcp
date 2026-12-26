@@ -7,7 +7,7 @@ const error = (message: string) => ({
   isError: true as const, content: [{ type: "text" as const, text: message }]
 });
 export async function invoke(
-  def: McpToolDefinition, args: Record<string, unknown>, config: FinanceConfig, request = fetch,
+  def: McpToolDefinition, args: Record<string, unknown>, config: FinanceConfig, request: typeof fetch = (input, init) => fetch(input, init),
 ) {
   try {
     const validation = new Validator(openapiSchemaToJsonSchema(def.inputSchema), "4").validate(args);
@@ -35,7 +35,9 @@ export async function invoke(
       body = JSON.stringify(args.requestBody);
     }
     // Do not let upstream redirects forward the PAT or the request to other destinations.
-    const response = await request(endpoint, { method: def.method.toUpperCase(), headers, body, redirect: "error" });
+    let response: Response;
+    try { response = await request(endpoint.toString(), { method: def.method.toUpperCase(), headers, body, redirect: "manual" }); }
+    catch (e) { return error(e instanceof Error && /illegal invocation/i.test(e.message) ? "Firefly fetch invocation failed" : "Firefly network request failed"); }
     if (!response.ok) return error(`Firefly HTTP ${response.status}`);
     const type = response.headers.get("content-type") ?? "";
     if (!type.includes("json")) return error("Unexpected Firefly response");
