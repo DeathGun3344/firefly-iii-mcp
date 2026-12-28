@@ -42,6 +42,13 @@ test("tools are read only by default; admin and delete never exposed", () => {
   const write=enabledTools(getMcpServerConfig({...env,FIREFLY_III_WRITE_ENABLED:"true"}));
   assert.ok(write.some(t=>t.name==="store_transaction"));
   assert.ok(write.some(t=>t.name==="update_budget"));
+  for (const name of ["store_recurrence", "update_recurrence"]) {
+    assert.ok(!read.some(t=>t.name===name));
+    assert.ok(write.some(t=>t.name===name));
+  }
+  assert.ok(!write.some(t=>t.name==="delete_recurrence"));
+  const filtered=enabledTools(getMcpServerConfig({...env,FIREFLY_III_WRITE_ENABLED:"true",FIREFLY_III_TOOLS:"accounts"}));
+  assert.ok(!filtered.some(t=>t.name.includes("recurrence")));
   assert.ok(write.every(t=>t.method.toUpperCase()!=="DELETE"));
   assert.ok(!write.some(t=>t.name==="fire_rule"));
 });
