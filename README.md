@@ -16,7 +16,7 @@ Use a dedicated Cloudflare Access self-hosted application on a dedicated custom 
 | CF_ACCESS_AUD | application AUD tag |
 | FIREFLY_III_BASE_URL | HTTPS base URL of your Firefly installation, without /api |
 | FIREFLY_III_PAT | Firefly personal access token, type Secret |
-| FIREFLY_III_WRITE_ENABLED | omit or false for read-only; true allows selected create/update operations |
+| FIREFLY_III_WRITE_ENABLED | omit or false for read-only; true allows selected create/update and individually confirmed delete operations |
 | FIREFLY_III_TOOLS | optional comma-separated subset of the allowed finance tags in src/config.ts |
 
 Access service credentials must be stored securely by the client. Send them as CF-Access-Client-Id and CF-Access-Client-Secret headers, not URL parameters. Use Streamable HTTP at the protected hostname with path /mcp. The legacy /sse endpoint is disabled.
@@ -24,7 +24,7 @@ Access service credentials must be stored securely by the client. Send them as C
 ## Security
 - Missing settings or invalid/missing Access JWT fail closed. Requests cannot supply Firefly URL, PAT, arbitrary headers or query overrides.
 - Firefly's HTTPS URL and PAT stay in Worker runtime configuration; outgoing API requests refuse redirects, and response contents are not logged.
-- Read-only by default; writes explicitly configurable, restricted to selected finance objects. No delete/admin/webhook/trigger tools. The client must separately authorize any actual write.
+- Read-only by default; writes explicitly configurable, restricted to selected finance objects. Only single transaction and empty account deletion are exposed; both require explicit owner approval for that exact ID and `confirm: true`. Account deletion is blocked when transactions, piggy banks or recurrences are linked. No bulk destroy, purge, admin, webhook or trigger tools. The client must separately authorize any actual write.
 - Non-GET MCP transport methods are not financial write permissions. The server checks the tool allowlist before making upstream calls.
 - Disable alternate hosts and previews, disable request/response logging of financial data, keep dependencies updated, and rotate tokens if exposed. A Firefly PAT can have broad permissions; this gateway reduces what is exposed but does not change the PAT's scope.
 
